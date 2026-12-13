@@ -10,3 +10,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node test/verify.test.mjs
+      - run: node test/closed-cut.test.mjs
