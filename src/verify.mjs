@@ -1,9 +1,13 @@
 export function verify_graph(ir, claims) {
- const nodes=new Set(ir.components.map(c=>c.id));
+ const dense=(xs,max)=>{if(!Array.isArray(xs)||xs.length>max||Object.keys(xs).length!==xs.length)throw Error("invalid array");for(let i=0;i<xs.length;i++)if(!Object.hasOwn(xs,i))throw Error("sparse array")};
+ if(!ir||!Object.hasOwn(ir,"complete")||!Object.hasOwn(ir,"version")||!Object.hasOwn(ir,"components")||!Object.hasOwn(ir,"edges"))throw Error("invalid graph");
+ dense(ir.components,10000);dense(ir.edges,100000);dense(claims,10000);
+ const nodes=new Set(ir.components.map(c=>{if(!c||!Object.hasOwn(c,"id")||typeof c.id!=="string"||!/^[A-Za-z][A-Za-z0-9_.-]{0,127}$(?![\s\S])/.test(c.id))throw Error("invalid node");return c.id}));
  if(ir.version!==1||ir.complete!==true)throw Error("incomplete or unsupported IR");
  if(nodes.size!==ir.components.length)throw Error("duplicate node");
  const graphs=new Map(["build","startup","communication"].map(k=>[k,new Map([...nodes].map(n=>[n,[]]))]));
- for(const e of ir.edges){if(!nodes.has(e.from)||!nodes.has(e.to)||!graphs.has(e.kind))throw Error("invalid edge");graphs.get(e.kind).get(e.from).push(e.to)}
+ const edges=new Set();
+ for(const e of ir.edges){if(!e||Object.keys(e).length!==3||!["from","to","kind"].every(k=>Object.hasOwn(e,k))||!nodes.has(e.from)||!nodes.has(e.to)||!graphs.has(e.kind))throw Error("invalid edge");const key=JSON.stringify([e.from,e.to,e.kind]);if(edges.has(key))throw Error("duplicate edge");edges.add(key);graphs.get(e.kind).get(e.from).push(e.to)}
  const reach=(g,a,b,skip=null)=>{
   if(a===skip||b===skip)return false;
   const visited=new Set([a]),queue=[a];
