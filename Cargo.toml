@@ -1,0 +1,11 @@
+[package]
+name = "atto-arch-verifier"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "UNLICENSED"
+
+[dependencies]
+# Review checkout: sibling atto-arch at 97b0750af80fd8111064336b0e92b362ab69d322.
+# The path dependency is not an authenticated pin; release integration must verify it.
+atto-arch = { path = "../atto-arch" }
