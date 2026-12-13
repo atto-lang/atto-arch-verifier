@@ -6,6 +6,6 @@ rust-version = "1.88"
 license = "UNLICENSED"
 
 [dependencies]
-# Review checkout: sibling atto-arch at 97b0750af80fd8111064336b0e92b362ab69d322.
+# Review checkout: sibling atto-arch at 0576afb57ca32a682f8148ca6ad34959dc903231.
 # The path dependency is not an authenticated pin; release integration must verify it.
 atto-arch = { path = "../atto-arch" }
