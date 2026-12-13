@@ -13,6 +13,8 @@ function test_graph(verify) {
  const ir={version:1,complete:true,components,edges:[]};
  for(const kind of ["build","startup","communication"]){const graph={...ir,edges:[{from:"A",to:"B",kind},{from:"B",to:"A",kind}]};check(verify(graph,[]).passed===(kind==="communication"),"cycle semantics")}
  for(const bad of [{...ir,complete:false},{...ir,edges:[{from:"A",to:"Z",kind:"build"}]},{...ir,edges:[{from:"A",to:"B",kind:"invalid"}]}]){let rejected=false;try{verify(bad,[])}catch{rejected=true}check(rejected,"invalid graph accepted")}
+ for(const bad of [{...ir,components:[{id:"A\n"}]},{...ir,components:new Array(2)},{...ir,edges:new Array(1)},{...ir,edges:[{from:"A",to:"B",kind:"build"},{from:"A",to:"B",kind:"build"}]},{...ir,edges:[Object.assign(Object.create({kind:"build"}),{from:"A",to:"B",extra:1})]}]){let rejected=false;try{verify(bad,[])}catch{rejected=true}check(rejected,"malformed graph accepted")}
+ for(const bad of [new Array(1),Object.assign([],{extra:1}),[{kind:"only_through",from:"A",to:"D",via:"A"}]]){let rejected=false;try{verify(ir,bad)}catch{rejected=true}check(rejected,"malformed claims accepted")}
  return count;
 }
 console.log('Verifier checks passed:',test_graph(verify_graph));
