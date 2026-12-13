@@ -31,3 +31,29 @@ export function verify_graph(ir, claims) {
  }
  return {passed:diagnostics.length===0,diagnostics};
 }
+
+export function closed_cut_certificate(ir,source,target) {
+ if(!verify_graph(ir,[]).passed)throw Error("invalid architecture");
+ const ids=new Set(ir.components.map(c=>c.id));
+ if(!ids.has(source)||!ids.has(target)||source===target)throw Error("invalid endpoints");
+ const adj=new Map([...ids].map(id=>[id,[]]));
+ for(const e of ir.edges)if(e.kind==="communication")adj.get(e.from).push(e.to);
+ const cut=new Set([source]),queue=[source];
+ for(let i=0;i<queue.length;i++)for(const next of adj.get(queue[i])){
+   if(next===target)return null;
+   if(!cut.has(next)){cut.add(next);queue.push(next)}
+ }
+ return {source,target,cut:[...cut].sort()};
+}
+export function check_closed_cut(ir,certificate) {
+ if(!verify_graph(ir,[]).passed)return false;
+ if(!certificate||Object.keys(certificate).length!==3||!["source","target","cut"].every(k=>Object.hasOwn(certificate,k)))return false;
+ const {source,target,cut}=certificate;
+ const ids=new Set(ir.components.map(c=>c.id));
+ if(source===target||!ids.has(source)||!ids.has(target)||!Array.isArray(cut)||cut.length>ids.size||Object.keys(cut).length!==cut.length)return false;
+ const chosen=new Set();
+ for(let i=0;i<cut.length;i++){if(!Object.hasOwn(cut,i)||!ids.has(cut[i])||chosen.has(cut[i]))return false;chosen.add(cut[i])}
+ if(!chosen.has(source)||chosen.has(target))return false;
+ for(const e of ir.edges)if(e.kind==="communication"&&chosen.has(e.from)&&!chosen.has(e.to))return false;
+ return true;
+}
