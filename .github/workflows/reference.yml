@@ -11,3 +11,4 @@ jobs:
           persist-credentials: false
       - run: node test/verify.test.mjs
       - run: node test/closed-cut.test.mjs
+      - run: node test/path-evidence.test.mjs
