@@ -14,6 +14,29 @@ pub enum Verdict {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ClosedCut { pub members: Vec<usize> }
 
+/// In-memory evidence tied to the exact canonical graph and query.
+/// This is byte identity, not a signature or trusted extraction attestation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BoundCut {
+    graph_bytes: Vec<u8>,
+    source: usize,
+    target: usize,
+    cut: ClosedCut,
+}
+
+impl BoundCut {
+    pub fn new(g: &Graph, source: usize, target: usize, cut: ClosedCut) -> Option<Self> {
+        if !check_cut(g, source, target, &cut) { return None; }
+        Some(Self { graph_bytes: g.canonical_bytes(), source, target, cut })
+    }
+
+    pub fn verify(&self, g: &Graph, source: usize, target: usize) -> bool {
+        self.source == source && self.target == target &&
+            check_cut(g, source, target, &self.cut) &&
+            self.graph_bytes == g.canonical_bytes()
+    }
+}
+
 pub fn check_cut(g: &Graph, source: usize, target: usize, proof: &ClosedCut) -> bool {
     let n = g.nodes().len();
     if g.extraction() != Extraction::Complete || source >= n || target >= n
@@ -127,6 +150,23 @@ mod tests {
             assert_eq!(verify_forbidden_data_path(&g,0,1), Verdict::ForbiddenPath(vec![0,1]));
             assert_eq!(verify_forbidden_data_path(&g,4,0), Verdict::InvalidEndpoint);
         }
+    }
+
+    #[test]
+    fn bound_cut_rejects_stale_graph_and_query() {
+        let g = graph(vec![edge(0,1,EdgeKind::Data)], Extraction::Complete);
+        let cut = ClosedCut { members: vec![0,1] };
+        let receipt = BoundCut::new(&g,0,2,cut.clone()).unwrap();
+        assert!(receipt.verify(&g,0,2));
+        assert!(!receipt.verify(&g,0,3));
+        assert!(!receipt.verify(&g,1,2));
+        // Even a change not affecting the queried DATA path invalidates old identity.
+        let changed = graph(vec![edge(0,1,EdgeKind::Data),edge(2,3,EdgeKind::Build)], Extraction::Complete);
+        assert!(check_cut(&changed,0,2,&cut));
+        assert!(!receipt.verify(&changed,0,2));
+        let unknown = graph(vec![edge(0,1,EdgeKind::Data)], Extraction::Unknown);
+        assert!(!receipt.verify(&unknown,0,2));
+        assert!(BoundCut::new(&unknown,0,2,cut).is_none());
     }
     #[test]
     fn exhaust_four_nodes_against_floyd_warshall() {
