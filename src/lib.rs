@@ -192,3 +192,71 @@ mod tests {
         }
     }
 }
+
+
+// Public, independently replayed reference kernel. Origin:
+// atto-platform-conformance#2068, exact blob 05e69f19a8f6395b37499c5c4bac164463aec604.
+pub mod scoped;
+
+/// Construct a scoped DATA view without changing the legacy reflexive API.
+/// A located unresolved-source inventory is caller-supplied, not authenticated.
+/// Unknown global extraction cannot be upgraded to located by an ad hoc list.
+/// A complete graph cannot simultaneously assert unresolved DATA sources.
+/// Graph identity includes all typed relations and protocol identities.
+pub fn scoped_data_facts(g: &Graph, located: Option<Vec<usize>>) -> Option<scoped::Facts> {
+    let coverage = match (g.extraction(), located) {
+        (Extraction::Complete, None) => scoped::Coverage::Complete,
+        (Extraction::Complete, Some(xs)) if xs.is_empty() => scoped::Coverage::Complete,
+        (Extraction::Incomplete, Some(xs)) if !xs.is_empty() => scoped::Coverage::Located(xs),
+        (Extraction::Incomplete | Extraction::Unknown, None) => scoped::Coverage::Unlocated,
+        _ => return None,
+    };
+    let mut edges: Vec<_> = g.edges().iter().filter(|e| e.kind == EdgeKind::Data)
+        .map(|e| (e.from,e.to)).collect();
+    // Distinct typed protocols can share a vertex pair. Projection deduplicates
+    // reachability only; the complete graph identity still binds all protocols.
+    edges.sort_unstable();
+    edges.dedup();
+    scoped::Facts::new(g.nodes().len(),edges,coverage,g.canonical_bytes())
+}
+
+#[cfg(test)]
+mod scoped_adapter_tests {
+    use super::*;
+    use atto_arch::Edge;
+    fn e(from:usize,to:usize,kind:EdgeKind,protocol:Option<&str>)->Edge {
+        Edge{from,to,kind,protocol:protocol.map(str::to_owned)}
+    }
+    fn g(edges:Vec<Edge>,extraction:Extraction)->Graph {
+        Graph::new(vec!["a".into(),"b".into(),"c".into()],edges,extraction).unwrap()
+    }
+    #[test]
+    fn typed_projection_and_stale_identity() {
+        let query=scoped::Query{source:0,target:2,excluded:Some(1)};
+        let graph=g(vec![e(0,1,EdgeKind::Data,Some("p1")),e(0,1,EdgeKind::Data,Some("p2")),
+            e(1,2,EdgeKind::Data,Some("p1")),e(0,2,EdgeKind::Build,None)],Extraction::Incomplete);
+        let f=scoped_data_facts(&graph,Some(vec![1])).unwrap();
+        let scoped::Verdict::Proved(receipt)=f.classify(query) else {panic!("expected scoped cut");};
+        assert!(receipt.verify(&f,query));
+        assert!(matches!(f.classify(scoped::Query{excluded:None,..query}),scoped::Verdict::Refuted(_)));
+        let changed=g(vec![e(0,1,EdgeKind::Data,Some("p1")),e(1,2,EdgeKind::Data,Some("p1")),
+            e(0,2,EdgeKind::Rollout,None)],Extraction::Incomplete);
+        let other=scoped_data_facts(&changed,Some(vec![1])).unwrap();
+        assert!(!receipt.verify(&other,query));
+        assert_eq!(scoped_data_facts(&graph,Some(vec![0])).unwrap().classify(query),scoped::Verdict::Uncertified);
+        assert_eq!(scoped_data_facts(&graph,None).unwrap().classify(query),scoped::Verdict::Uncertified);
+    }
+    #[test]
+    fn extraction_consistency_is_not_silently_upgraded() {
+        let complete=g(vec![],Extraction::Complete);
+        let unknown=g(vec![],Extraction::Unknown);
+        let incomplete=g(vec![],Extraction::Incomplete);
+        assert!(scoped_data_facts(&complete,Some(vec![1])).is_none());
+        assert!(scoped_data_facts(&unknown,Some(vec![1])).is_none());
+        assert!(scoped_data_facts(&incomplete,Some(vec![])).is_none());
+        assert!(scoped_data_facts(&incomplete,Some(vec![9])).is_none());
+        assert!(scoped_data_facts(&incomplete,Some(vec![1,1])).is_none());
+        assert!(scoped_data_facts(&complete,None).is_some());
+        assert!(scoped_data_facts(&unknown,None).is_some());
+    }
+}
