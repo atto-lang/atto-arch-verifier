@@ -1,0 +1,28 @@
+name: Scoped DATA reference kernel (HOST_ONLY)
+on:
+  pull_request:
+    paths: ['src/lib.rs','src/scoped.rs','.github/workflows/scoped-data-reference.yml']
+  push:
+    branches: [main]
+    paths: ['src/lib.rs','src/scoped.rs','.github/workflows/scoped-data-reference.yml']
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact public-origin kernel tests (not typed adapter integration)
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+          test "$(git hash-object src/scoped.rs)" = 05e69f19a8f6395b37499c5c4bac164463aec604
+          for opt in 0 2; do
+            rustc --edition=2021 --test -D warnings -C overflow-checks=yes -C opt-level="$opt" src/scoped.rs -o "$RUNNER_TEMP/scoped"
+            "$RUNNER_TEMP/scoped" --nocapture
+          done
+          test -z "$(git status --porcelain --untracked-files=all)"
