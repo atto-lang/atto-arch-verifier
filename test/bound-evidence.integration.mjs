@@ -1,0 +1,32 @@
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+import {bind_architecture_verifier} from '../src/bound-evidence.mjs';
+function test_bound_verifier(bind,arch) {
+ const h="a".repeat(64);
+ const components=["A","B","C","D"].map(id=>({id,implementation:h,contract:h,state:h,placement:h}));
+ const edge=(from,to,kind="communication")=>({from,to,kind});
+ const input={version:1,architecture_id:"Commerce",graph:{version:1,complete:true,components,edges:[edge("A","B"),edge("B","D")]}};
+ const {issue,check}=bind(arch);
+ let n=0;const assert=(x,m)=>{if(!x)throw Error(m);n++};
+ const rejects=fn=>{let threw=false;try{fn()}catch{threw=true}assert(threw,"expected rejection")};
+ const receipt=issue(input,"A","D");
+ assert(receipt.evidence.kind==="path"&&check(input,"A","D",null,receipt),"valid path");
+ const cut=issue(input,"A","D","B");
+ assert(cut.evidence.kind==="cut"&&check(input,"A","D","B",cut),"valid excluded cut");
+ assert(!check(input,"A","D",null,cut),"exclusion mismatch");
+ assert(!check(input,"A","D","C",cut),"other exclusion");
+ assert(!check(input,"B","D",null,receipt),"source mismatch");
+ assert(!check(input,"A","C",null,receipt),"target mismatch");
+ assert(!check({...input,architecture_id:"Other"},"A","D",null,receipt),"architecture mismatch");
+ assert(!check({...input,graph:{...input.graph,edges:[...input.graph.edges,edge("C","D")]}},"A","D",null,receipt),"stale graph even when path still valid");
+ assert(!check({...input,graph:{...input.graph,components:components.map(c=>c.id==="C"?{...c,state:"b".repeat(64)}:c)}},"A","D",null,receipt),"changed metadata");
+ assert(check({...input,graph:{...input.graph,components:[...components].reverse(),edges:[...input.graph.edges].reverse()}},"A","D",null,receipt),"canonical permutation");
+ for(const r of [{...receipt,version:2},{...receipt,extra:true},{...receipt,fingerprint:"a".repeat(64)},{...receipt,evidence:{kind:"path",vertices:["A","D"]}},{...receipt,excluded:"B"}])assert(!check(input,"A","D",null,r),"mutant receipt");
+ rejects(()=>issue({...input,graph:{...input.graph,complete:false}},"A","D"));
+ rejects(()=>issue({...input,graph:{...input.graph,components:components.map(c=>c.id==="C"?{...c,state:"invalid"}:c)}},"A","D"));
+ rejects(()=>bind(null));
+ return n;
+}
+if(process.argv.length!==3)throw Error('provide exact atto-arch/src/architecture.mjs path');
+const arch=await import(pathToFileURL(resolve(process.argv[2])).href);
+console.log('Bound evidence integration assertions:',test_bound_verifier(bind_architecture_verifier,arch));
